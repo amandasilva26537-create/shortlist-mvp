@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Plus, Search, Archive, Pencil, Eye, FileText, Linkedin, Image as ImageIcon, Trash2, ListPlus } from "lucide-react";
+import { useCandidatePhotos } from "@/lib/use-candidate-photos";
 import { listCandidates, archiveCandidate, deleteCandidate } from "@/lib/db/candidates.functions";
 import { listCandidateShortlistLinks } from "@/lib/db/shortlists.functions";
 import { listTags } from "@/lib/db/tags.functions";
@@ -41,7 +42,8 @@ function CandidatesList() {
   const listFn = useServerFn(listCandidates);
   const archFn = useServerFn(archiveCandidate);
   const delFn = useServerFn(deleteCandidate);
-  const { data: candidates = [], isLoading } = useQuery({ queryKey: ["candidates"], queryFn: () => listFn() });
+  const { data: rawCandidates = [], isLoading } = useQuery({ queryKey: ["candidates"], queryFn: () => listFn() });
+  const candidates = useCandidatePhotos(rawCandidates as any[]);
   const archive = useMutation({
     mutationFn: (v: { id: string; archive: boolean }) => archFn({ data: v }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["candidates"] }); toast.success("Atualizado"); },
@@ -87,8 +89,8 @@ function CandidatesList() {
       if (hasLinkedin === "no" && c.linkedin_url) return false;
       if (hasResume === "yes" && !c.resume_url) return false;
       if (hasResume === "no" && c.resume_url) return false;
-      if (hasPhoto === "yes" && !c.photo_url) return false;
-      if (hasPhoto === "no" && c.photo_url) return false;
+      if (hasPhoto === "yes" && !c.photo_url && !c.photo_lazy) return false;
+      if (hasPhoto === "no" && (c.photo_url || c.photo_lazy)) return false;
       if (tagIds.length > 0) {
         const own = new Set<string>((c.tags ?? []).map((t: any) => t.id));
         if (!tagIds.some((id) => own.has(id))) return false;
@@ -189,7 +191,7 @@ function CandidatesList() {
                 {c.mini_bio && <div className="text-sm text-muted-foreground line-clamp-3">{c.mini_bio}</div>}
 
                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  {c.photo_url && <ImageIcon className="h-3.5 w-3.5" />}
+                  {(c.photo_url || c.photo_lazy) && <ImageIcon className="h-3.5 w-3.5" />}
                   {c.resume_url && <FileText className="h-3.5 w-3.5" />}
                   {c.linkedin_url && <Linkedin className="h-3.5 w-3.5" />}
                   {salaryLabel(c) && <span>{salaryLabel(c)}</span>}

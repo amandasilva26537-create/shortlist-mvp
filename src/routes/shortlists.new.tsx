@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { listClients } from "@/lib/db/clients.functions";
 import { listJobs } from "@/lib/db/jobs.functions";
 import { listCandidates } from "@/lib/db/candidates.functions";
+import { useCandidatePhotos } from "@/lib/use-candidate-photos";
 import {
   upsertShortlist,
   setShortlistCandidates,
@@ -65,7 +66,8 @@ function NewShortlist() {
 
   const { data: clients } = useQuery({ queryKey: ["clients"], queryFn: () => clientsFn() });
   const { data: jobs } = useQuery({ queryKey: ["jobs"], queryFn: () => jobsFn() });
-  const { data: candidates } = useQuery({ queryKey: ["candidates"], queryFn: () => candsFn() });
+  const { data: rawCandidates } = useQuery({ queryKey: ["candidates"], queryFn: () => candsFn() });
+  const candidates = useCandidatePhotos((rawCandidates ?? []) as any[]);
 
   useEffect(() => {
     if (clientId)
@@ -457,7 +459,7 @@ function NewShortlist() {
                     </button>
                   );
                 })}
-                {candidates?.length === 0 && (
+                {rawCandidates?.length === 0 && (
                   <div className="text-sm text-muted-foreground sm:col-span-2">
                     Nenhum candidato cadastrado ainda.
                   </div>
