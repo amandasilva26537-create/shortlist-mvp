@@ -4,15 +4,29 @@ import { z } from "zod";
 import { CandidateInput } from "./candidates.schema";
 import { validateContact, contactErrorMessage, PROVISIONAL_STATUSES } from "@/lib/candidate-contact";
 
+// Colunas leves da lista. Ficam de fora: foto (pode ser uma imagem embutida de ~200 KB por
+// candidato), transcrição e perfil de IA (textos longos). Sem isso a resposta chegava a ~26 MB
+// e o servidor devolvia erro 502, deixando o painel e a lista vazios.
+const LIST_COLUMNS =
+  "achievements,additional_info,age,archived_at,area,city,competencies,country,courses,created_at,created_by,current_company,current_position,disc_profile,disc_raw,disc_scores,education,email,executive_summary,full_bio,full_name,gender,headline,id,inconsistencies,internal_notes,languages,linkedin_url,main_case,main_results,mini_bio,motivators,phone,professional_moment,recruiter_note,resume_url,salary_expectation,salary_max,salary_min,seniority,specialties,state,status,strengths,trajectory,updated_at,work_model,work_style";
+
 export const listCandidates = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase
       .from("candidates")
-      .select("*")
-      .order("created_at", { ascending: false });
+      .select(LIST_COLUMNS)
+      .order("created_at", { ascending: false })
+      .limit(5000);
     if (error) throw new Error(error.message);
-    const rows = data ?? [];
+    const rows = (data ?? []) as any[];
+    // Fotos: links normais voltam direto; imagens embutidas (data:) são carregadas à parte.
+    const [{ data: plain }, { data: embedded }] = await Promise.all([
+      context.supabase.from("candidates").select("id, photo_url").not("photo_url", "is", null).not("photo_url", "like", "data:%").limit(5000),
+      context.supabase.from("candidates").select("id").like("photo_url", "data:%").limit(5000),
+    ]);
+    const plainPhoto = new Map<string, string>((plain ?? []).map((r: any) => [r.id, r.photo_url]));
+    const lazyPhoto = new Set<string>((embedded ?? []).map((r: any) => r.id));
     const { data: links } = await context.supabase
       .from("candidate_tags")
       .select("candidate_id, tags(id, name, color)");
@@ -23,7 +37,28 @@ export const listCandidates = createServerFn({ method: "GET" })
       arr.push(l.tags);
       byCandidate.set(l.candidate_id, arr);
     }
-    return rows.map((c) => ({ ...c, tags: byCandidate.get(c.id) ?? [] }));
+    return rows.map((c) => ({
+      ...c,
+      photo_url: plainPhoto.get(c.id) ?? null,
+      photo_lazy: lazyPhoto.has(c.id),
+      tags: byCandidate.get(c.id) ?? [],
+    }));
+  });
+
+/** Fotos embutidas, em lotes pequenos (usado pela lista para não travar o carregamento). */
+export const getCandidatePhotos = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v: unknown) => z.object({ ids: z.array(z.string().uuid()).max(12) }).parse(v))
+  .handler(async ({ data, context }) => {
+    if (data.ids.length === 0) return {} as Record<string, string>;
+    const { data: rows, error } = await context.supabase
+      .from("candidates")
+      .select("id, photo_url")
+      .in("id", data.ids);
+    if (error) throw new Error(error.message);
+    const out: Record<string, string> = {};
+    for (const r of rows ?? []) if ((r as any).photo_url) out[(r as any).id] = (r as any).photo_url;
+    return out;
   });
 
 export const getCandidate = createServerFn({ method: "GET" })
