@@ -24,7 +24,7 @@ function publicClient(shareToken: string) {
 // Colunas do candidato liberadas para a visão do cliente (sem e-mail, telefone,
 // notas internas ou inconsistências).
 const CLIENT_SAFE_CANDIDATE_COLUMNS =
-  "id, full_name, photo_url, headline, current_position, current_company, area, seniority, city, state, country, age, work_model, linkedin_url, mini_bio, full_bio, executive_summary, specialties, main_results, achievements, main_case, strengths, work_style, professional_moment, motivators, trajectory, education, courses, languages, competencies, additional_info, gender, disc_profile, disc_scores, salary_expectation, salary_min, salary_max, status";
+  "id, created_at, full_name, photo_url, headline, current_position, current_company, area, seniority, city, state, country, age, work_model, linkedin_url, mini_bio, full_bio, executive_summary, specialties, main_results, achievements, main_case, strengths, work_style, professional_moment, motivators, trajectory, education, courses, languages, competencies, additional_info, gender, disc_profile, disc_scores, salary_expectation, salary_min, salary_max, status";
 
 export const getPortalShortlist = createServerFn({ method: "GET" })
   .inputValidator((v: unknown) => z.object({ token: z.string().min(16) }).parse(v))

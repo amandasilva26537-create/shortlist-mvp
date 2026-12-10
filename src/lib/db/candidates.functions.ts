@@ -326,6 +326,41 @@ export const updateCandidateExperience = createServerFn({ method: "POST" })
     return row;
   });
 
+/** Exclui uma experiência profissional (trajectory[index]). */
+export const deleteCandidateExperience = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v: unknown) => z.object({ id: z.string().uuid(), index: z.number().int().min(0) }).parse(v))
+  .handler(async ({ data, context }) => {
+    const { data: cand, error } = await context.supabase.from("candidates").select("trajectory").eq("id", data.id).single();
+    if (error) throw new Error(error.message);
+    const list: any[] = Array.isArray((cand as any)?.trajectory) ? [...(cand as any).trajectory] : [];
+    if (data.index >= list.length) throw new Error("Experiência não encontrada. Atualize a página e tente novamente.");
+    list.splice(data.index, 1);
+    const { data: row, error: upErr } = await context.supabase
+      .from("candidates").update({ trajectory: list }).eq("id", data.id).select("id, trajectory").single();
+    if (upErr) throw new Error(upErr.message);
+    return row;
+  });
+
+/** Adiciona uma experiência profissional ao final da trajetória. */
+export const addCandidateExperience = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v: unknown) => z.object({ id: z.string().uuid(), experience: z.record(z.string(), z.any()) }).parse(v))
+  .handler(async ({ data, context }) => {
+    const exp: any = data.experience;
+    if (!String(exp.role ?? "").trim() && !String(exp.company ?? "").trim()) {
+      throw new Error("Informe ao menos o cargo ou a empresa.");
+    }
+    const { data: cand, error } = await context.supabase.from("candidates").select("trajectory").eq("id", data.id).single();
+    if (error) throw new Error(error.message);
+    const list: any[] = Array.isArray((cand as any)?.trajectory) ? [...(cand as any).trajectory] : [];
+    list.push({ ...exp, manually_edited: true, manually_added: true });
+    const { data: row, error: upErr } = await context.supabase
+      .from("candidates").update({ trajectory: list }).eq("id", data.id).select("id, trajectory").single();
+    if (upErr) throw new Error(upErr.message);
+    return row;
+  });
+
 /** Campos do cadastro que a recrutadora pode editar direto na shortlist. */
 const EDITABLE_CANDIDATE_FIELDS = [
   "full_name",

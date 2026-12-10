@@ -1,4 +1,5 @@
-import { ExperienceItem, LanguageList, SkillTags } from "@/components/candidate/ProfileBits";
+import { AddExperienceButton, ExperienceItem, LanguageList, SkillTags, useExperienceActions } from "@/components/candidate/ProfileBits";
+import { showsAllExperiences, visibleExperiences } from "@/lib/experience-scope";
 import { ExternalLink } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -15,15 +16,6 @@ import { toast } from "sonner";
 const EDU_FIELDS = ["course", "institution", "start", "end", "status"];
 const COURSE_FIELDS = ["name", "institution", "year", "workload"];
 const LANG_FIELDS = ["language", "level"];
-
-/** Mantém apenas experiências de 2020 em diante (empregos atuais sempre entram). */
-function isFrom2020(exp: any): boolean {
-  const text = `${exp?.start ?? ""} ${exp?.end ?? ""}`;
-  if (exp?.current === true || /atual|present/i.test(text)) return true;
-  const years = text.match(/\b(19|20)\d{2}\b/g);
-  if (!years || years.length === 0) return true;
-  return Math.max(...years.map(Number)) >= 2020;
-}
 
 /** Informações profissionais do candidato (sem DISC), reutilizadas pelo recrutador e pelo cliente. */
 export function ProfessionalProfileView({ candidate: c, editable }: { candidate: any; editable?: boolean }) {
@@ -76,9 +68,10 @@ export function ProfessionalProfileView({ candidate: c, editable }: { candidate:
     </EditableBlock>
   );
 
-  const experiences: { exp: any; index: number }[] = (Array.isArray(c.trajectory) ? c.trajectory : [])
-    .map((exp: any, index: number) => ({ exp, index }))
-    .filter(({ exp }: any) => isFrom2020(exp));
+  // Perfis cadastrados a partir de 10/12/2026: todas as experiências + editar/excluir/adicionar.
+  const experiences = visibleExperiences(c);
+  const manage = !!editable && showsAllExperiences(c);
+  const expActions = useExperienceActions(c.id);
 
   return (
     <div className="space-y-4">
@@ -106,6 +99,7 @@ export function ProfessionalProfileView({ candidate: c, editable }: { candidate:
                 compact={false}
                 editable={editable}
                 onSave={editable ? (next) => onSaveExperience(index, next) : undefined}
+                onDelete={manage ? () => expActions.remove(index) : undefined}
               />
             ))
           ) : (
@@ -113,6 +107,7 @@ export function ProfessionalProfileView({ candidate: c, editable }: { candidate:
               <Empty />
             </Card>
           )}
+          {manage && <AddExperienceButton onAdd={expActions.add} />}
         </div>
       </div>
 
