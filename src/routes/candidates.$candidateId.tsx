@@ -60,6 +60,7 @@ import {
 import { AddToShortlistDialog } from "@/components/candidate/AddToShortlistDialog";
 import { TagChips, TagPicker, BlockListWarning } from "@/components/candidate/CandidateTags";
 import { EditableExperienceList, LanguageList } from "@/components/candidate/ProfileBits";
+import { showsAllExperiences } from "@/lib/experience-scope";
 import { DiscSection } from "@/components/candidate/DiscSection";
 import { TestResultsSection } from "@/components/candidate/TestResultsSection";
 import { salaryLabel } from "@/lib/format";
@@ -517,7 +518,7 @@ function CandidatePage() {
               <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-primary">
                 Experiência profissional
               </h2>
-              {c.trajectory?.length > 0 ? <EditableExperienceList candidate={c} /> : <Empty />}
+              {c.trajectory?.length > 0 || showsAllExperiences(c) ? <EditableExperienceList candidate={c} /> : <Empty />}
             </section>
 
             <section>

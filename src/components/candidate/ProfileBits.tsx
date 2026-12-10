@@ -3,11 +3,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { ChevronDown, Pencil, Save } from "lucide-react";
+import { ChevronDown, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { showsAllExperiences } from "@/lib/experience-scope";
 import { experiencePeriod, isCurrentExperience } from "@/lib/experience";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { updateCandidateExperience } from "@/lib/db/candidates.functions";
+import { updateCandidateExperience, deleteCandidateExperience, addCandidateExperience } from "@/lib/db/candidates.functions";
 import { toast } from "sonner";
 
 const YES_NO = /^(sim|não|nao|n\/a|na|validado|true|false)$/i;
@@ -92,15 +94,18 @@ export function ExperienceItem({
   compact,
   editable,
   onSave,
+  onDelete,
 }: {
   exp: any;
   defaultOpen?: boolean;
   compact?: boolean;
   editable?: boolean;
   onSave?: (next: any) => Promise<any> | any;
+  onDelete?: () => Promise<any> | any;
 }) {
   const [open, setOpen] = useState(!!defaultOpen);
   const [editing, setEditing] = useState(false);
+  const [confirmDel, setConfirmDel] = useState(false);
   const bullets = experienceBullets(exp, compact ? 3 : 6);
   const meta = compact
     ? []
@@ -139,11 +144,34 @@ export function ExperienceItem({
           </div>
         </button>
         {editable && onSave && (
-          <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-            <Pencil className="mr-1.5 h-3.5 w-3.5" /> Editar
-          </Button>
+          <div className="flex shrink-0 gap-2">
+            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+              <Pencil className="mr-1.5 h-3.5 w-3.5" /> Editar
+            </Button>
+            {onDelete && (
+              <Button size="sm" variant="outline" onClick={() => setConfirmDel(true)} aria-label="Excluir experiência">
+                <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Excluir
+              </Button>
+            )}
+          </div>
         )}
       </div>
+      {onDelete && (
+        <AlertDialog open={confirmDel} onOpenChange={setConfirmDel}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Excluir esta experiência?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {[cleanValue(exp.role), cleanValue(exp.company)].filter(Boolean).join(" — ") || "Experiência"} será removida do perfil do candidato. Essa ação não pode ser desfeita.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction onClick={() => onDelete()}>Excluir</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
       {open && (
         <div className="mt-3 border-t border-border pt-3">
           {cleanValue(exp.scope) && <div className="text-sm">{cleanValue(exp.scope)}</div>}
@@ -283,11 +311,66 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
+/** Botão + formulário para incluir uma nova experiência (uso do recrutador). */
+export function AddExperienceButton({ onAdd }: { onAdd: (exp: any) => Promise<any> | any }) {
+  const [adding, setAdding] = useState(false);
+  if (adding) {
+    return (
+      <ExperienceEditor
+        exp={{}}
+        onCancel={() => setAdding(false)}
+        onSave={async (next) => {
+          await onAdd(next);
+          setAdding(false);
+        }}
+      />
+    );
+  }
+  return (
+    <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+      <Plus className="mr-1.5 h-3.5 w-3.5" /> Adicionar experiência
+    </Button>
+  );
+}
+
+/** Ações de excluir/adicionar salvas no banco, com atualização da tela. */
+export function useExperienceActions(candidateId: string) {
+  const qc = useQueryClient();
+  const delFn = useServerFn(deleteCandidateExperience);
+  const addFn = useServerFn(addCandidateExperience);
+  const refresh = () => {
+    for (const k of ["candidate", "portal-candidate", "candidates", "shortlist"]) qc.invalidateQueries({ queryKey: [k] });
+  };
+  return {
+    remove: async (index: number) => {
+      try {
+        await delFn({ data: { id: candidateId, index } });
+        refresh();
+        toast.success("Experiência excluída");
+      } catch (e: any) {
+        toast.error(e?.message ?? "Falha ao excluir experiência");
+      }
+    },
+    add: async (experience: any) => {
+      try {
+        await addFn({ data: { id: candidateId, experience } });
+        refresh();
+        toast.success("Experiência adicionada");
+      } catch (e: any) {
+        toast.error(e?.message ?? "Falha ao adicionar experiência");
+        throw e;
+      }
+    },
+  };
+}
+
 /** Lista de experiências com edição salva no banco (uso do recrutador). */
 export function EditableExperienceList({ candidate }: { candidate: any }) {
   const qc = useQueryClient();
   const saveExp = useServerFn(updateCandidateExperience);
   const list: any[] = Array.isArray(candidate?.trajectory) ? candidate.trajectory : [];
+  const manage = showsAllExperiences(candidate);
+  const actions = useExperienceActions(candidate.id);
 
   const save = async (index: number, next: any) => {
     try {
@@ -303,8 +386,17 @@ export function EditableExperienceList({ candidate }: { candidate: any }) {
   return (
     <div className="space-y-3">
       {list.map((t, i) => (
-        <ExperienceItem key={i} exp={t} defaultOpen compact={false} editable onSave={(next) => save(i, next)} />
+        <ExperienceItem
+          key={i}
+          exp={t}
+          defaultOpen
+          compact={false}
+          editable
+          onSave={(next) => save(i, next)}
+          onDelete={manage ? () => actions.remove(i) : undefined}
+        />
       ))}
+      {manage && <AddExperienceButton onAdd={actions.add} />}
     </div>
   );
 }
